@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BINARY BREACH — Year 8 Digital Technologies</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,600;0,700;1,400&family=Chakra+Petch:wght@400;600;700&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#080c12; --surface:#0d1420; --surface2:#111d2e;
+  --green:#00ff88; --green-dim:#00cc6a; --green-glow:rgba(0,255,136,0.15);
+  --cyan:#00e5ff; --cyan-glow:rgba(0,229,255,0.12);
+  --red:#ff3b5c; --red-glow:rgba(255,59,92,0.15);
+  --amber:#ffb800; --amber-glow:rgba(255,184,0,0.12);
+  --purple:#b44aff; --purple-glow:rgba(180,74,255,0.12);
+  --text:#c8d6e5; --text-dim:#4a6178; --border:#1a2a3e;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'IBM Plex Mono',monospace;background:var(--bg);color:var(--text);overflow-x:hidden;min-height:100vh}
+
+/* === CRT / SCAN LINES === */
+.scanlines{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:9999;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.08) 2px,rgba(0,0,0,0.08) 4px)}
+.crt-flicker{position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:9998;
+  animation:flicker 0.15s infinite alternate}
+@keyframes flicker{0%{opacity:0.97}100%{opacity:1}}
+
+/* === MATRIX RAIN BG === */
+.matrix-bg{position:fixed;top:0;left:0;width:100%;height:100%;z-index:0;overflow:hidden;opacity:0.07}
+.matrix-col{position:absolute;top:-100%;font-size:14px;color:var(--green);line-height:1.2;
+  animation:matrixFall linear infinite;font-family:'IBM Plex Mono',monospace;writing-mode:vertical-rl;white-space:nowrap}
+@keyframes matrixFall{0%{transform:translateY(-100%)}100%{transform:translateY(calc(100vh + 100%))}}
+
+/* === SCREENS === */
+.screen{display:none;position:relative;z-index:1;min-height:100vh}
+.screen.active{display:flex;flex-direction:column;align-items:center;justify-content:center}
+
+/* === LOGIN SCREEN === */
+.login-container{text-align:center;padding:30px;max-width:520px;width:100%}
+.game-title{font-family:'Orbitron',sans-serif;font-size:clamp(2.2rem,6vw,3.8rem);font-weight:900;
+  background:linear-gradient(135deg,var(--green),var(--cyan));-webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  background-clip:text;letter-spacing:3px;line-height:1.1;margin-bottom:6px;
+  text-shadow:none;filter:drop-shadow(0 0 30px var(--green-glow))}
+.game-subtitle{font-family:'Chakra Petch',sans-serif;color:var(--text-dim);font-size:0.85rem;letter-spacing:4px;text-transform:uppercase;margin-bottom:32px}
+.login-box{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:28px;text-align:left}
+.login-box label{display:block;font-size:0.7rem;text-transform:uppercase;letter-spacing:2px;color:var(--green);margin-bottom:8px}
+.alias-input{width:100%;background:var(--bg);border:2px solid var(--border);border-radius:8px;padding:14px 16px;
+  font-family:'IBM Plex Mono',monospace;font-size:1.1rem;color:var(--green);outline:none;transition:border-color 0.3s}
+.alias-input:focus{border-color:var(--green);box-shadow:0 0 20px var(--green-glow)}
+.alias-input::placeholder{color:var(--text-dim)}
+.start-btn{width:100%;margin-top:16px;padding:14px;border:none;border-radius:8px;
+  font-family:'Chakra Petch',sans-serif;font-size:1rem;font-weight:700;letter-spacing:2px;text-transform:uppercase;
+  cursor:pointer;transition:all 0.3s;position:relative;overflow:hidden}
+.start-btn.go{background:linear-gradient(135deg,var(--green),var(--cyan));color:var(--bg)}
+.start-btn.go:hover{transform:translateY(-2px);box-shadow:0 6px 30px var(--green-glow)}
+.start-btn:disabled{opacity:0.3;cursor:default;transform:none!important;box-shadow:none!important}
+.login-features{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:24px}
+.feature{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px;text-align:center}
+.feature .f-icon{font-size:1.3rem;margin-bottom:4px}
+.feature .f-label{font-size:0.65rem;color:var(--text-dim);text-transform:uppercase;letter-spacing:1px}
+
+/* === GAME SCREEN === */
+.game-layout{width:100%;max-width:1100px;padding:16px;display:grid;grid-template-columns:1fr 280px;gap:16px;align-items:start}
+@media(max-width:800px){.game-layout{grid-template-columns:1fr;max-width:600px}.sidebar{order:-1}}
+
+/* Top bar */
+.top-bar{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;
+  background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 18px}
+.top-left{display:flex;align-items:center;gap:16px}
+.phase-badge{font-family:'Chakra Petch',sans-serif;font-size:0.65rem;font-weight:700;text-transform:uppercase;
+  letter-spacing:2px;padding:4px 12px;border-radius:6px;border:1px solid}
+.phase-1 .phase-badge{color:var(--green);border-color:var(--green);background:var(--green-glow)}
+.phase-2 .phase-badge{color:var(--cyan);border-color:var(--cyan);background:var(--cyan-glow)}
+.phase-3 .phase-badge{color:var(--purple);border-color:var(--purple);background:var(--purple-glow)}
+.phase-boss .phase-badge{color:var(--amber);border-color:var(--amber);background:var(--amber-glow)}
+.mission-label{font-family:'Chakra Petch',sans-serif;font-size:0.85rem;font-weight:600}
+.top-right{display:flex;align-items:center;gap:18px}
+.stat{text-align:center}
+.stat-val{font-family:'Orbitron',sans-serif;font-size:1.1rem;font-weight:700;color:var(--green)}
+.stat-label{font-size:0.55rem;text-transform:uppercase;letter-spacing:1.5px;color:var(--text-dim)}
+.streak-val{color:var(--amber)!important}
+
+/* Main area */
+.main-area{display:flex;flex-direction:column;gap:14px}
+
+/* Question card */
+.question-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:24px;position:relative;overflow:hidden}
+.question-card::before{content:'';position:absolute;top:0;left:0;width:100%;height:3px;
+  background:linear-gradient(90deg,var(--green),var(--cyan))}
+.q-progress{display:flex;gap:6px;margin-bottom:14px}
+.q-dot{width:28px;height:4px;border-radius:2px;background:var(--border);transition:all 0.3s}
+.q-dot.done{background:var(--green)}
+.q-dot.current{background:var(--cyan);box-shadow:0 0 8px var(--cyan-glow)}
+.q-direction{font-size:0.7rem;text-transform:uppercase;letter-spacing:2px;color:var(--text-dim);margin-bottom:6px}
+.q-number{font-family:'Orbitron',sans-serif;font-size:clamp(1.8rem,4vw,2.6rem);font-weight:900;color:var(--cyan);
+  text-shadow:0 0 20px var(--cyan-glow);margin:8px 0 16px;word-break:break-all;letter-spacing:2px}
+.q-timer-bar{width:100%;height:3px;background:var(--border);border-radius:2px;margin-bottom:14px;overflow:hidden}
+.q-timer-fill{height:100%;background:var(--green);border-radius:2px;transition:width 1s linear}
+.q-timer-fill.warning{background:var(--amber)}
+.q-timer-fill.danger{background:var(--red)}
+
+/* Multiple choice */
+.mc-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mc-btn{background:var(--surface2);border:2px solid var(--border);border-radius:10px;padding:14px;
+  font-family:'IBM Plex Mono',monospace;font-size:0.95rem;color:var(--text);cursor:pointer;transition:all 0.25s;text-align:center}
+.mc-btn:hover{border-color:var(--cyan);background:rgba(0,229,255,0.05);transform:scale(1.02)}
+.mc-btn.correct{border-color:var(--green);background:rgba(0,255,136,0.1);color:var(--green);animation:popIn 0.3s}
+.mc-btn.wrong{border-color:var(--red);background:rgba(255,59,92,0.1);color:var(--red);animation:shake 0.4s}
+@keyframes popIn{0%{transform:scale(0.95)}50%{transform:scale(1.05)}100%{transform:scale(1)}}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+
+/* Type-in answer */
+.answer-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.answer-input{flex:1;min-width:160px;background:var(--bg);border:2px solid var(--border);border-radius:10px;
+  padding:14px 16px;font-family:'IBM Plex Mono',monospace;font-size:1.2rem;color:var(--cyan);outline:none;transition:all 0.3s}
+.answer-input:focus{border-color:var(--cyan);box-shadow:0 0 15px var(--cyan-glow)}
+.answer-input::placeholder{color:var(--text-dim)}
+.submit-btn{padding:14px 24px;border:none;border-radius:10px;background:linear-gradient(135deg,var(--green),var(--cyan));
+  color:var(--bg);font-family:'Chakra Petch',sans-serif;font-weight:700;font-size:0.9rem;cursor:pointer;
+  letter-spacing:1px;text-transform:uppercase;transition:all 0.3s;white-space:nowrap}
+.submit-btn:hover{transform:scale(1.05);box-shadow:0 4px 20px var(--green-glow)}
+
+/* Feedback overlay */
+.feedback{text-align:center;padding:16px;border-radius:10px;margin-top:10px;font-weight:700;font-size:1rem;
+  animation:fadeSlideUp 0.3s ease-out;display:none}
+.feedback.show{display:block}
+.feedback.correct{background:rgba(0,255,136,0.08);border:1px solid rgba(0,255,136,0.2);color:var(--green)}
+.feedback.wrong{background:rgba(255,59,92,0.08);border:1px solid rgba(255,59,92,0.2);color:var(--red)}
+.points-popup{font-family:'Orbitron',sans-serif;font-size:1.4rem}
+@keyframes fadeSlideUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+
+/* Tools panel */
+.tools-panel{background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.tools-tabs{display:flex;border-bottom:1px solid var(--border)}
+.tool-tab{flex:1;padding:10px;text-align:center;font-size:0.7rem;text-transform:uppercase;letter-spacing:1.5px;
+  color:var(--text-dim);cursor:pointer;transition:all 0.3s;border:none;background:none;font-family:'IBM Plex Mono',monospace}
+.tool-tab.active{color:var(--green);background:var(--surface2);border-bottom:2px solid var(--green)}
+.tool-content{padding:16px;display:none;min-height:140px}
+.tool-content.active{display:block}
+
+/* Box method tool */
+.tool-boxes{display:flex;gap:3px;justify-content:center;flex-wrap:wrap;margin:8px 0}
+.t-box{width:48px;height:60px;border:2px solid var(--border);border-radius:8px;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:1px;cursor:pointer;transition:all 0.2s;background:var(--bg);user-select:none}
+.t-box:hover{border-color:var(--cyan)}
+.t-box.on{border-color:var(--green);background:rgba(0,255,136,0.06);box-shadow:0 0 10px var(--green-glow)}
+.t-box .tb-pow{font-size:0.45rem;color:var(--text-dim)}
+.t-box .tb-val{font-size:0.85rem;font-weight:700;color:var(--cyan)}
+.t-box .tb-bit{width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:0.7rem;font-weight:700;transition:all 0.2s}
+.t-box.on .tb-bit{background:var(--green);color:var(--bg)}
+.t-box:not(.on) .tb-bit{background:var(--border);color:var(--text-dim)}
+.tool-total{text-align:center;margin-top:8px;font-size:0.8rem;color:var(--text-dim)}
+.tool-total strong{color:var(--green);font-size:1rem}
+.use-answer-btn{display:block;width:100%;margin-top:10px;padding:8px;border:1px solid var(--green);border-radius:6px;
+  background:transparent;color:var(--green);font-family:'IBM Plex Mono',monospace;font-size:0.75rem;cursor:pointer;
+  transition:all 0.3s;text-transform:uppercase;letter-spacing:1px}
+.use-answer-btn:hover{background:var(--green);color:var(--bg)}
+
+/* Division method tool */
+.div-steps{font-size:0.8rem;line-height:1.8}
+.div-step{display:flex;align-items:center;gap:8px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,0.03)}
+.div-step .ds-calc{color:var(--text-dim);min-width:100px}
+.div-step .ds-q{color:var(--cyan);min-width:40px}
+.div-step .ds-r{font-weight:700;color:var(--green);min-width:20px}
+.div-arrow{text-align:center;color:var(--amber);font-size:0.7rem;margin-top:6px;letter-spacing:1px}
+.div-result{text-align:center;font-weight:700;font-size:1rem;color:var(--green);margin-top:6px}
+
+/* Hint button */
+.hint-btn{display:block;width:100%;margin-top:8px;padding:8px;border:1px dashed var(--amber);border-radius:6px;
+  background:transparent;color:var(--amber);font-family:'IBM Plex Mono',monospace;font-size:0.7rem;cursor:pointer;
+  transition:all 0.3s;text-transform:uppercase;letter-spacing:1px}
+.hint-btn:hover{background:rgba(255,184,0,0.08)}
+.hint-btn:disabled{opacity:0.3;cursor:default}
+
+/* Sidebar / Leaderboard */
+.sidebar{display:flex;flex-direction:column;gap:14px}
+.lb-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px}
+.lb-title{font-family:'Chakra Petch',sans-serif;font-size:0.75rem;font-weight:700;text-transform:uppercase;
+  letter-spacing:2px;color:var(--green);margin-bottom:12px;display:flex;align-items:center;justify-content:space-between}
+.lb-refresh{background:none;border:1px solid var(--border);border-radius:4px;color:var(--text-dim);cursor:pointer;
+  font-size:0.7rem;padding:3px 8px;font-family:'IBM Plex Mono',monospace;transition:all 0.3s}
+.lb-refresh:hover{border-color:var(--green);color:var(--green)}
+.lb-list{list-style:none}
+.lb-entry{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.03);font-size:0.8rem}
+.lb-rank{width:22px;font-weight:700;color:var(--text-dim);font-size:0.75rem;text-align:center}
+.lb-entry:nth-child(1) .lb-rank{color:var(--amber)}
+.lb-entry:nth-child(2) .lb-rank{color:#c0c0c0}
+.lb-entry:nth-child(3) .lb-rank{color:#cd7f32}
+.lb-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb-name.me{color:var(--green);font-weight:700}
+.lb-score{font-weight:700;color:var(--cyan);font-family:'Orbitron',sans-serif;font-size:0.7rem}
+.lb-empty{color:var(--text-dim);font-size:0.75rem;font-style:italic;text-align:center;padding:12px 0}
+
+/* Mission info card */
+.mission-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px}
+.mission-card h3{font-family:'Chakra Petch',sans-serif;font-size:0.75rem;text-transform:uppercase;letter-spacing:2px;color:var(--cyan);margin-bottom:8px}
+.mission-desc{font-size:0.75rem;color:var(--text-dim);line-height:1.5}
+.mission-method{margin-top:8px;padding:8px;border-radius:6px;font-size:0.7rem;font-weight:600;text-align:center;text-transform:uppercase;letter-spacing:1px}
+.mission-method.box{background:rgba(0,255,136,0.06);border:1px solid rgba(0,255,136,0.15);color:var(--green)}
+.mission-method.div{background:rgba(0,229,255,0.06);border:1px solid rgba(0,229,255,0.15);color:var(--cyan)}
+.mission-method.both{background:rgba(180,74,255,0.06);border:1px solid rgba(180,74,255,0.15);color:var(--purple)}
+
+/* === TRANSITION SCREEN === */
+.transition-overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:var(--bg);z-index:100;
+  display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px}
+.transition-overlay.show{display:flex}
+.trans-phase{font-family:'Orbitron',sans-serif;font-size:2rem;font-weight:900;margin-bottom:8px;animation:glitchIn 0.5s}
+.trans-mission{font-family:'Chakra Petch',sans-serif;font-size:1rem;color:var(--text-dim);letter-spacing:3px;text-transform:uppercase;margin-bottom:24px}
+.hack-progress{width:280px;height:6px;background:var(--border);border-radius:3px;overflow:hidden;margin-bottom:12px}
+.hack-fill{height:100%;border-radius:3px;animation:hackLoad 1.8s ease-in-out forwards}
+@keyframes hackLoad{0%{width:0}100%{width:100%}}
+.hack-status{font-size:0.75rem;color:var(--text-dim);animation:hackBlink 0.5s infinite alternate}
+@keyframes hackBlink{0%{opacity:0.4}100%{opacity:1}}
+@keyframes glitchIn{0%{opacity:0;transform:skewX(-10deg) translateX(-30px)}50%{transform:skewX(5deg)}100%{opacity:1;transform:skewX(0)}}
+
+/* === RESULTS SCREEN === */
+.results-container{text-align:center;padding:30px;max-width:560px;width:100%}
+.results-score{font-family:'Orbitron',sans-serif;font-size:clamp(2.5rem,7vw,4rem);font-weight:900;
+  background:linear-gradient(135deg,var(--green),var(--cyan),var(--purple));-webkit-background-clip:text;
+  -webkit-text-fill-color:transparent;background-clip:text;margin:12px 0}
+.results-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:20px 0}
+.r-stat{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px}
+.r-stat .r-val{font-family:'Orbitron',sans-serif;font-size:1.3rem;font-weight:700;color:var(--cyan)}
+.r-stat .r-label{font-size:0.6rem;text-transform:uppercase;letter-spacing:1.5px;color:var(--text-dim);margin-top:4px}
+.rank-display{font-family:'Chakra Petch',sans-serif;font-size:1.1rem;color:var(--amber);margin:16px 0}
+.rank-display strong{font-family:'Orbitron',sans-serif;font-size:1.6rem}
+.results-lb{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:20px;margin:20px 0;text-align:left}
+.play-again-btn{padding:14px 40px;border:none;border-radius:10px;background:linear-gradient(135deg,var(--green),var(--cyan));
+  color:var(--bg);font-family:'Chakra Petch',sans-serif;font-size:1rem;font-weight:700;letter-spacing:2px;
+  text-transform:uppercase;cursor:pointer;transition:all 0.3s;margin-top:10px}
+.play-again-btn:hover{transform:translateY(-2px);box-shadow:0 6px 30px var(--green-glow)}
+.footer-credit{font-size:0.6rem;color:var(--text-dim);margin-top:30px;letter-spacing:1px}
+</style>
+</head>
+<body>
+
+<div class="scanlines"></div>
+<div class="crt-flicker"></div>
+<div class="matrix-bg" id="matrixBg"></div>
+
+<!-- ========== LOGIN SCREEN ========== -->
+<div class="screen active" id="screenLogin">
+  <div class="login-container">
+    <div class="game-title">BINARY<br>BREACH</div>
+    <div class="game-subtitle">Crack the Firewall · Decode the System</div>
+    <div class="login-box">
+      <label>&#9654; Enter Your Hacker Alias</label>
+      <input class="alias-input" id="aliasInput" placeholder="e.g. N3tRuNN3r" maxlength="16" autocomplete="off" spellcheck="false">
+      <button class="start-btn go" id="startBtn" onclick="startGame()" disabled>⟫ INITIATE BREACH ⟪</button>
+    </div>
+    <div class="login-features">
+      <div class="feature"><div class="f-icon">📦</div><div class="f-label">Box Method</div></div>
+      <div class="feature"><div class="f-icon">➗</div><div class="f-label">Division Method</div></div>
+      <div class="feature"><div class="f-icon">🏆</div><div class="f-label">Live Leaderboard</div></div>
+      <div class="feature"><div class="f-icon">🔥</div><div class="f-label">Streak Bonus</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== GAME SCREEN ========== -->
+<div class="screen" id="screenGame">
+  <div class="game-layout" id="gameLayout">
+    <!-- Top bar -->
+    <div class="top-bar" id="topBar">
+      <div class="top-left">
+        <span class="phase-badge" id="phaseBadge">PHASE 1</span>
+        <span class="mission-label" id="missionLabel">Mission 1 / 10</span>
+      </div>
+      <div class="top-right">
+        <div class="stat"><div class="stat-val" id="scoreDisplay">0</div><div class="stat-label">Score</div></div>
+        <div class="stat"><div class="stat-val streak-val" id="streakDisplay">0🔥</div><div class="stat-label">Streak</div></div>
+      </div>
+    </div>
+    <!-- Main -->
+    <div class="main-area">
+      <div class="question-card" id="questionCard">
+        <div class="q-progress" id="qProgress"></div>
+        <div class="q-direction" id="qDirection">DECIMAL → BINARY</div>
+        <div class="q-number" id="qNumber">—</div>
+        <div class="q-timer-bar"><div class="q-timer-fill" id="qTimerFill" style="width:100%"></div></div>
+        <!-- Answer area gets injected -->
+        <div id="answerArea"></div>
+        <div class="feedback" id="feedback"></div>
+      </div>
+      <!-- Tools -->
+      <div class="tools-panel">
+        <div class="tools-tabs">
+          <button class="tool-tab active" onclick="switchTool('box',this)">📦 Box Method</button>
+          <button class="tool-tab" onclick="switchTool('div',this)">➗ Division Method</button>
+        </div>
+        <div class="tool-content active" id="toolBox">
+          <div class="tool-boxes" id="toolBoxes"></div>
+          <div class="tool-total">Total: <strong id="toolBoxTotal">0</strong></div>
+          <button class="use-answer-btn" id="useBoxAnswer" onclick="useBoxAnswer()">↑ Use This Answer</button>
+          <button class="hint-btn" id="hintBtn" onclick="useHint()">💡 Hint (-30 pts)</button>
+        </div>
+        <div class="tool-content" id="toolDiv">
+          <div id="divSteps"></div>
+          <button class="hint-btn" id="hintBtn2" onclick="useHint()">💡 Hint (-30 pts)</button>
+        </div>
+      </div>
+    </div>
+    <!-- Sidebar -->
+    <div class="sidebar">
+      <div class="mission-card" id="missionCard">
+        <h3>Current Mission</h3>
+        <div class="mission-desc" id="missionDesc">—</div>
+        <div class="mission-method" id="missionMethod">—</div>
+      </div>
+      <div class="lb-card">
+        <div class="lb-title">🏆 Live Leaderboard <button class="lb-refresh" onclick="refreshLeaderboard()">↻</button></div>
+        <ul class="lb-list" id="lbList"><li class="lb-empty">No scores yet — be the first!</li></ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========== TRANSITION OVERLAY ========== -->
+<div class="transition-overlay" id="transOverlay">
+  <div class="trans-phase" id="transPhase">PHASE 1</div>
+  <div class="trans-mission" id="transMission">Firewall Breach</div>
+  <div class="hack-progress"><div class="hack-fill" id="hackFill"></div></div>
+  <div class="hack-status" id="hackStatus">INITIALISING BREACH PROTOCOL...</div>
+</div>
+
+<!-- ========== RESULTS SCREEN ========== -->
+<div class="screen" id="screenResults">
+  <div class="results-container">
+    <div class="game-subtitle">MISSION COMPLETE</div>
+    <div class="game-title" style="font-size:clamp(1.8rem,5vw,2.8rem)">BINARY BREACH</div>
+    <div class="results-score" id="finalScore">0</div>
+    <div style="font-size:0.8rem;color:var(--text-dim)">TOTAL POINTS</div>
+    <div class="rank-display" id="rankDisplay"></div>
+    <div class="results-stats">
+      <div class="r-stat"><div class="r-val" id="rCorrect">0</div><div class="r-label">Correct</div></div>
+      <div class="r-stat"><div class="r-val" id="rAccuracy">0%</div><div class="r-label">Accuracy</div></div>
+      <div class="r-stat"><div class="r-val" id="rBestStreak">0</div><div class="r-label">Best Streak</div></div>
+    </div>
+    <div class="results-lb">
+      <div class="lb-title">🏆 Class Leaderboard</div>
+      <ul class="lb-list" id="lbListFinal"><li class="lb-empty">Loading...</li></ul>
+    </div>
+    <button class="play-again-btn" onclick="resetGame()">⟫ PLAY AGAIN ⟪</button>
+    <div class="footer-credit">PVCC · Year 8 Digital Technologies · Mr. Clarence</div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// MATRIX RAIN BACKGROUND
+// ============================================================
+(function(){
+  const bg=document.getElementById('matrixBg');
+  const chars='01アイウエオカキクケコ';
+  for(let i=0;i<30;i++){
+    const col=document.createElement('div');
+    col.className='matrix-col';
+    col.style.left=Math.random()*100+'%';
+    col.style.animationDuration=(8+Math.random()*12)+'s';
+    col.style.animationDelay=Math.random()*10+'s';
+    col.style.fontSize=(10+Math.random()*8)+'px';
+    let t='';for(let j=0;j<40;j++) t+=chars[Math.floor(Math.random()*chars.length)]+'\n';
+    col.textContent=t;bg.appendChild(col);
+  }
+})();
+
+// ============================================================
+// GAME STATE
+// ============================================================
+const G = {
+  playerName:'',
+  score:0,
+  streak:0,
+  bestStreak:0,
+  totalCorrect:0,
+  totalQuestions:0,
+  currentMission:0,  // 0-9
+  currentQ:0,        // 0-2 (0-4 for boss)
+  hintUsed:false,
+  answered:false,
+  questionStartTime:0,
+  timerInterval:null,
+  toolBits:[0,0,0,0,0,0,0,0],
+  currentQuestion:null,
+  missions:[]
+};
+
+const BOX_VALUES=[128,64,32,16,8,4,2,1];
+const POWERS=['2⁷','2⁶','2⁵','2⁴','2³','2²','2¹','2⁰'];
+
+// ============================================================
+// MISSION DEFINITIONS
+// ============================================================
+function generateMissions(){
+  G.missions = [
+    // PHASE 1: FIREWALL — Easy, Box Method focus, 4-bit, MC
+    {phase:1, name:'Firewall Layer 1', desc:'Convert small numbers (0–15) to binary. Use the Box Method — just the last 4 boxes!', method:'box', methodLabel:'Box Method',
+     questions: genQuestions(3, 'easy', 'd2b')},
+    {phase:1, name:'Firewall Layer 2', desc:'Getting warmed up! Still 4-bit numbers with multiple choice.', method:'box', methodLabel:'Box Method',
+     questions: genQuestions(3, 'easy', 'd2b')},
+    {phase:1, name:'Firewall Layer 3', desc:'Can you go the other way? Convert binary back to decimal.', method:'box', methodLabel:'Box Method',
+     questions: genQuestions(3, 'easy', 'b2d')},
+
+    // PHASE 2: ENCRYPTION — Medium, Division Method focus, up to 8-bit, type-in
+    {phase:2, name:'Encryption Ring 1', desc:'Bigger numbers now (0–63). Try the Division Method — divide by 2, track remainders!', method:'div', methodLabel:'Division Method',
+     questions: genQuestions(3, 'medium-low', 'd2b')},
+    {phase:2, name:'Encryption Ring 2', desc:'Full 8-bit range (0–255). The Division Method really shines here.', method:'div', methodLabel:'Division Method',
+     questions: genQuestions(3, 'medium', 'd2b')},
+    {phase:2, name:'Encryption Ring 3', desc:'Reverse it — convert 8-bit binary back to decimal.', method:'both', methodLabel:'Both Methods',
+     questions: genQuestions(3, 'medium', 'b2d')},
+
+    // PHASE 3: MAINFRAME — Hard, both methods, mixed directions, speed bonus
+    {phase:3, name:'Mainframe Access 1', desc:'Mixed challenges! Convert both ways. Speed bonus is active — be quick and accurate!', method:'both', methodLabel:'Both Methods',
+     questions: genQuestions(3, 'hard', 'mixed')},
+    {phase:3, name:'Mainframe Access 2', desc:'The system is fighting back. Stay focused and keep that streak alive!', method:'both', methodLabel:'Both Methods',
+     questions: genQuestions(3, 'hard', 'mixed')},
+    {phase:3, name:'Mainframe Access 3', desc:'Almost at the core. These are the toughest standard conversions.', method:'both', methodLabel:'Both Methods',
+     questions: genQuestions(3, 'hard', 'mixed')},
+
+    // BOSS: CORE ACCESS — Rapid fire
+    {phase:'boss', name:'⚡ CORE ACCESS', desc:'RAPID FIRE! 5 questions, full 8-bit, both directions. Maximum points available. GO!', method:'both', methodLabel:'Boss Round',
+     questions: genQuestions(5, 'hard', 'mixed')},
+  ];
+}
+
+function genQuestions(count, difficulty, direction){
+  const qs=[];
+  for(let i=0;i<count;i++){
+    let num, dir;
+    // Determine direction
+    if(direction==='mixed') dir = Math.random()<0.5 ? 'd2b' : 'b2d';
+    else dir = direction;
+
+    // Determine number range
+    if(difficulty==='easy') num = Math.floor(Math.random()*16); // 0-15
+    else if(difficulty==='medium-low') num = Math.floor(Math.random()*64); // 0-63
+    else if(difficulty==='medium') num = Math.floor(Math.random()*256); // 0-255
+    else num = Math.floor(Math.random()*256);
+
+    // Avoid duplicates in this set
+    let attempts = 0;
+    while(qs.some(q=>q.decimal===num) && attempts<20){ num=Math.floor(Math.random()*(difficulty==='easy'?16:difficulty==='medium-low'?64:256)); attempts++; }
+
+    const bin = num.toString(2).padStart(8,'0');
+    const isMultipleChoice = difficulty==='easy';
+
+    let options = null;
+    if(isMultipleChoice){
+      options = generateMCOptions(num, bin, dir, difficulty);
+    }
+
+    qs.push({decimal:num, binary:bin, direction:dir, mc:isMultipleChoice, options});
+  }
+  return qs;
+}
+
+function generateMCOptions(num, bin, dir, difficulty){
+  const correct = dir==='d2b' ? bin : String(num);
+  const opts = new Set([correct]);
+  let attempts=0;
+  while(opts.size<4 && attempts<50){
+    let wrong;
+    if(dir==='d2b'){
+      // Generate plausible wrong binary
+      const offset = Math.floor(Math.random()*6)-3;
+      const wrongNum = Math.max(0, Math.min(difficulty==='easy'?15:255, num+offset+(offset===0?1:0)));
+      wrong = wrongNum.toString(2).padStart(8,'0');
+    } else {
+      const wrongBits = bin.split('').map((b,i)=> Math.random()<0.25 ? (b==='0'?'1':'0') : b).join('');
+      wrong = String(parseInt(wrongBits,2));
+    }
+    if(wrong!==correct) opts.add(wrong);
+    attempts++;
+  }
+  // Pad if needed
+  while(opts.size<4){
+    const r = Math.floor(Math.random()*(difficulty==='easy'?16:256));
+    const v = dir==='d2b' ? r.toString(2).padStart(8,'0') : String(r);
+    if(v!==correct) opts.add(v);
+  }
+  const arr = Array.from(opts);
+  // Shuffle
+  for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];}
+  return arr;
+}
+
+// ============================================================
+// SCREEN MANAGEMENT
+// ============================================================
+function showScreen(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+// ============================================================
+// LOGIN
+// ============================================================
+const aliasInput = document.getElementById('aliasInput');
+const startBtn = document.getElementById('startBtn');
+aliasInput.addEventListener('input',()=>{
+  startBtn.disabled = aliasInput.value.trim().length < 2;
+});
+aliasInput.addEventListener('keydown',(e)=>{
+  if(e.key==='Enter' && !startBtn.disabled) startGame();
+});
+
+function startGame(){
+  G.playerName = aliasInput.value.trim().substring(0,16);
+  if(!G.playerName) return;
+  G.score=0; G.streak=0; G.bestStreak=0; G.totalCorrect=0; G.totalQuestions=0; G.currentMission=0; G.currentQ=0;
+  generateMissions();
+  showTransition(G.missions[0], ()=>{
+    showScreen('screenGame');
+    loadQuestion();
+  });
+  refreshLeaderboard();
+}
+
+// ============================================================
+// TRANSITION
+// ============================================================
+function showTransition(mission, callback){
+  const overlay = document.getElementById('transOverlay');
+  const phaseNames = {1:'PHASE 1',2:'PHASE 2',3:'PHASE 3',boss:'FINAL BOSS'};
+  const phaseColors = {1:'var(--green)',2:'var(--cyan)',3:'var(--purple)',boss:'var(--amber)'};
+  const hackMsgs = [
+    'SCANNING TARGET NETWORK...','BYPASSING AUTHENTICATION...','INJECTING PAYLOAD...',
+    'DECRYPTING CIPHER KEYS...','ENUMERATING PORTS...','ESCALATING PRIVILEGES...',
+    'CRACKING HASH TABLE...','SPOOFING MAC ADDRESS...','BREAKING ENCRYPTION...',
+    'ACCESSING MAINFRAME CORE...'
+  ];
+
+  document.getElementById('transPhase').textContent = phaseNames[mission.phase];
+  document.getElementById('transPhase').style.color = phaseColors[mission.phase];
+  document.getElementById('transMission').textContent = mission.name;
+  document.getElementById('hackStatus').textContent = hackMsgs[G.currentMission] || hackMsgs[0];
+  document.getElementById('hackFill').style.background = phaseColors[mission.phase];
+  document.getElementById('hackFill').style.animation = 'none';
+  void document.getElementById('hackFill').offsetWidth; // reflow
+  document.getElementById('hackFill').style.animation = 'hackLoad 1.8s ease-in-out forwards';
+
+  overlay.classList.add('show');
+  setTimeout(()=>{overlay.classList.remove('show'); callback();}, 2200);
+}
+
+// ============================================================
+// LOAD QUESTION
+// ============================================================
+function loadQuestion(){
+  const mission = G.missions[G.currentMission];
+  const q = mission.questions[G.currentQ];
+  G.currentQuestion = q;
+  G.hintUsed = false;
+  G.answered = false;
+  G.questionStartTime = Date.now();
+
+  // Update top bar
+  const phaseClass = mission.phase==='boss' ? 'phase-boss' : `phase-${mission.phase}`;
+  document.getElementById('topBar').className = 'top-bar ' + phaseClass;
+  const phaseNames = {1:'PHASE 1',2:'PHASE 2',3:'PHASE 3',boss:'FINAL BOSS'};
+  document.getElementById('phaseBadge').textContent = phaseNames[mission.phase];
+  document.getElementById('missionLabel').textContent = `Mission ${G.currentMission+1} / 10`;
+  updateStats();
+
+  // Progress dots
+  const totalQs = mission.questions.length;
+  let dotsHtml = '';
+  for(let i=0;i<totalQs;i++){
+    const cls = i<G.currentQ ? 'done' : i===G.currentQ ? 'current' : '';
+    dotsHtml += `<div class="q-dot ${cls}"></div>`;
+  }
+  document.getElementById('qProgress').innerHTML = dotsHtml;
+
+  // Direction
+  const dirText = q.direction==='d2b' ? 'DECIMAL → BINARY' : 'BINARY → DECIMAL';
+  document.getElementById('qDirection').textContent = dirText;
+
+  // Number to convert
+  const display = q.direction==='d2b' ? q.decimal : q.binary;
+  document.getElementById('qNumber').textContent = display;
+
+  // Timer bar
+  startTimer();
+
+  // Answer area
+  const area = document.getElementById('answerArea');
+  if(q.mc){
+    let html = '<div class="mc-grid">';
+    q.options.forEach((opt,i)=>{
+      html += `<button class="mc-btn" id="mc${i}" onclick="checkMCAnswer(${i})">${opt}</button>`;
+    });
+    html += '</div>';
+    area.innerHTML = html;
+  } else {
+    const placeholder = q.direction==='d2b' ? 'Enter 8-bit binary (e.g. 11000000)' : 'Enter decimal (e.g. 192)';
+    area.innerHTML = `<div class="answer-row">
+      <input class="answer-input" id="typeAnswer" placeholder="${placeholder}" autocomplete="off" maxlength="${q.direction==='d2b'?8:3}" onkeydown="if(event.key==='Enter')checkTypedAnswer()">
+      <button class="submit-btn" onclick="checkTypedAnswer()">SUBMIT</button>
+    </div>`;
+    setTimeout(()=>{const inp=document.getElementById('typeAnswer');if(inp)inp.focus();},100);
+  }
+
+  // Clear feedback
+  const fb = document.getElementById('feedback');
+  fb.className='feedback'; fb.textContent='';
+
+  // Reset tool boxes
+  G.toolBits=[0,0,0,0,0,0,0,0];
+  renderToolBoxes();
+  renderDivisionSteps(q.direction==='d2b' ? q.decimal : null);
+
+  // Mission info
+  document.getElementById('missionDesc').textContent = mission.desc;
+  const mCard = document.getElementById('missionMethod');
+  mCard.textContent = mission.methodLabel;
+  mCard.className = 'mission-method ' + mission.method;
+
+  // Hint buttons
+  document.querySelectorAll('.hint-btn').forEach(b=>{b.disabled=false;b.textContent='💡 Hint (-30 pts)';});
+}
+
+// ============================================================
+// TIMER
+// ============================================================
+function startTimer(){
+  clearInterval(G.timerInterval);
+  const fill = document.getElementById('qTimerFill');
+  fill.style.width='100%';
+  fill.className='q-timer-fill';
+  const start = Date.now();
+  const duration = 30000; // 30 seconds for full bar
+  G.timerInterval = setInterval(()=>{
+    const elapsed = Date.now()-start;
+    const pct = Math.max(0, 100 - (elapsed/duration)*100);
+    fill.style.width = pct+'%';
+    if(pct < 20) fill.className='q-timer-fill danger';
+    else if(pct < 50) fill.className='q-timer-fill warning';
+    else fill.className='q-timer-fill';
+  }, 200);
+}
+
+function getTimeBonus(){
+  const elapsed = (Date.now()-G.questionStartTime)/1000;
+  if(elapsed <= 5) return 50;
+  if(elapsed <= 10) return 40;
+  if(elapsed <= 15) return 30;
+  if(elapsed <= 20) return 20;
+  if(elapsed <= 25) return 10;
+  return 0;
+}
+
+// ============================================================
+// ANSWER CHECKING
+// ============================================================
+function checkMCAnswer(idx){
+  if(G.answered) return;
+  G.answered = true;
+  clearInterval(G.timerInterval);
+  const q = G.currentQuestion;
+  const correct = q.direction==='d2b' ? q.binary : String(q.decimal);
+  const chosen = q.options[idx];
+  const isCorrect = chosen===correct;
+
+  // Highlight buttons
+  q.options.forEach((opt,i)=>{
+    const btn = document.getElementById('mc'+i);
+    if(opt===correct) btn.classList.add('correct');
+    else if(i===idx && !isCorrect) btn.classList.add('wrong');
+    btn.style.pointerEvents='none';
+  });
+
+  processAnswer(isCorrect, correct);
+}
+
+function checkTypedAnswer(){
+  if(G.answered) return;
+  const inp = document.getElementById('typeAnswer');
+  if(!inp) return;
+  let userAns = inp.value.trim();
+  if(!userAns) return;
+
+  G.answered = true;
+  clearInterval(G.timerInterval);
+  const q = G.currentQuestion;
+  let correct, isCorrect;
+
+  if(q.direction==='d2b'){
+    correct = q.binary;
+    userAns = userAns.replace(/\s/g,'').padStart(8,'0');
+    isCorrect = userAns===correct;
+  } else {
+    correct = String(q.decimal);
+    isCorrect = userAns===correct;
+  }
+
+  inp.style.borderColor = isCorrect ? 'var(--green)' : 'var(--red)';
+  inp.style.color = isCorrect ? 'var(--green)' : 'var(--red)';
+  inp.readOnly = true;
+  processAnswer(isCorrect, correct);
+}
+
+function processAnswer(isCorrect, correct){
+  G.totalQuestions++;
+  const fb = document.getElementById('feedback');
+
+  if(isCorrect){
+    G.totalCorrect++;
+    G.streak++;
+    if(G.streak > G.bestStreak) G.bestStreak = G.streak;
+    const multiplier = G.streak>=9?3:G.streak>=7?2.5:G.streak>=5?2:G.streak>=3?1.5:1;
+    const base = G.hintUsed ? 50 : 100;
+    const timeBonus = getTimeBonus();
+    const points = Math.round((base + timeBonus) * multiplier);
+    G.score += points;
+
+    fb.className='feedback show correct';
+    fb.innerHTML=`✅ ACCESS GRANTED <span class="points-popup">+${points}</span>
+      <span style="display:block;font-size:0.7rem;font-weight:400;margin-top:4px;color:var(--text-dim)">
+      Base ${base} + Speed ${timeBonus} × ${multiplier} streak</span>`;
+  } else {
+    G.streak = 0;
+    fb.className='feedback show wrong';
+    fb.innerHTML=`❌ ACCESS DENIED — Correct answer: <strong>${correct}</strong>`;
+  }
+  updateStats();
+
+  // Auto-advance
+  setTimeout(()=>{ advanceQuestion(); }, isCorrect ? 1500 : 2500);
+}
+
+function advanceQuestion(){
+  const mission = G.missions[G.currentMission];
+  G.currentQ++;
+  if(G.currentQ >= mission.questions.length){
+    // Mission complete — next mission or end
+    G.currentQ = 0;
+    G.currentMission++;
+    if(G.currentMission >= G.missions.length){
+      endGame();
+      return;
+    }
+    showTransition(G.missions[G.currentMission], ()=>{ loadQuestion(); });
+  } else {
+    loadQuestion();
+  }
+}
+
+function updateStats(){
+  document.getElementById('scoreDisplay').textContent = G.score.toLocaleString();
+  document.getElementById('streakDisplay').textContent = G.streak + '🔥';
+}
+
+// ============================================================
+// TOOLS: BOX METHOD
+// ============================================================
+function renderToolBoxes(){
+  const container = document.getElementById('toolBoxes');
+  let html='';
+  BOX_VALUES.forEach((v,i)=>{
+    const on = G.toolBits[i] ? 'on' : '';
+    html += `<div class="t-box ${on}" onclick="toggleToolBit(${i})">
+      <span class="tb-pow">${POWERS[i]}</span><span class="tb-val">${v}</span>
+      <span class="tb-bit">${G.toolBits[i]}</span></div>`;
+  });
+  container.innerHTML=html;
+  const total = G.toolBits.reduce((s,b,i)=>s+b*BOX_VALUES[i],0);
+  document.getElementById('toolBoxTotal').textContent = total;
+}
+
+function toggleToolBit(i){
+  G.toolBits[i] = G.toolBits[i]?0:1;
+  renderToolBoxes();
+}
+
+function useBoxAnswer(){
+  if(G.answered) return;
+  const q = G.currentQuestion;
+  if(!q) return;
+
+  if(q.direction==='d2b'){
+    // Put binary string into answer
+    const bin = G.toolBits.join('');
+    const inp = document.getElementById('typeAnswer');
+    if(inp) { inp.value = bin; inp.focus(); }
+    // For MC, auto-click matching option
+    if(q.mc){
+      const idx = q.options.indexOf(bin);
+      if(idx>=0) checkMCAnswer(idx);
+    }
+  } else {
+    // Put decimal total into answer
+    const total = G.toolBits.reduce((s,b,i)=>s+b*BOX_VALUES[i],0);
+    const inp = document.getElementById('typeAnswer');
+    if(inp) { inp.value = String(total); inp.focus(); }
+    if(q.mc){
+      const idx = q.options.indexOf(String(total));
+      if(idx>=0) checkMCAnswer(idx);
+    }
+  }
+}
+
+// ============================================================
+// TOOLS: DIVISION METHOD
+// ============================================================
+function renderDivisionSteps(decimal){
+  const container = document.getElementById('divSteps');
+  if(decimal===null || decimal===undefined){
+    container.innerHTML='<div style="color:var(--text-dim);font-size:0.75rem;text-align:center;padding:10px">Division method works best for<br>Decimal → Binary conversions.<br>Use Box Method for Binary → Decimal.</div>';
+    return;
+  }
+  let n = decimal;
+  let steps = [];
+  if(n===0){
+    steps.push({calc:`0 ÷ 2`, quotient:0, remainder:0});
+  } else {
+    while(n>0){
+      const q = Math.floor(n/2);
+      const r = n%2;
+      steps.push({calc:`${n} ÷ 2`, quotient:q, remainder:r});
+      n = q;
+    }
+  }
+  // Pad to 8 bits
+  while(steps.length<8) steps.push({calc:`0 ÷ 2`, quotient:0, remainder:0});
+
+  let html='<div style="font-size:0.65rem;color:var(--text-dim);margin-bottom:6px;text-transform:uppercase;letter-spacing:1px">Divide by 2, track remainders:</div>';
+  steps.forEach((s,i)=>{
+    html+=`<div class="div-step"><span class="ds-calc">${s.calc}</span><span class="ds-q">= ${s.quotient}</span><span class="ds-r">R ${s.remainder}</span></div>`;
+  });
+  html+=`<div class="div-arrow">↑ READ REMAINDERS UPWARDS ↑</div>`;
+  const binary = steps.map(s=>s.remainder).reverse().join('').padStart(8,'0');
+  html+=`<div class="div-result">${binary}</div>`;
+  container.innerHTML=html;
+}
+
+function switchTool(tool, btn){
+  document.querySelectorAll('.tool-tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.tool-content').forEach(t=>t.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById(tool==='box'?'toolBox':'toolDiv').classList.add('active');
+}
+
+// ============================================================
+// HINT
+// ============================================================
+function useHint(){
+  if(G.answered || G.hintUsed) return;
+  G.hintUsed = true;
+  document.querySelectorAll('.hint-btn').forEach(b=>{b.disabled=true;b.textContent='💡 Hint Used';});
+  const q = G.currentQuestion;
+
+  if(q.direction==='d2b'){
+    // Set the box method to the correct answer
+    const bits = q.binary.split('').map(Number);
+    G.toolBits = bits;
+    renderToolBoxes();
+    // Switch to box method tab
+    document.querySelectorAll('.tool-tab')[0].click();
+  } else {
+    // For b2d, highlight the correct bits in box method
+    const bits = q.binary.split('').map(Number);
+    G.toolBits = bits;
+    renderToolBoxes();
+    document.querySelectorAll('.tool-tab')[0].click();
+  }
+}
+
+// ============================================================
+// LEADERBOARD (Persistent Storage with fallback)
+// ============================================================
+async function loadLeaderboard(){
+  try{
+    const result = await window.storage.get('binarybreach_lb', true);
+    if(result && result.value) return JSON.parse(result.value);
+  }catch(e){}
+  try{
+    const d = localStorage.getItem('binarybreach_lb');
+    if(d) return JSON.parse(d);
+  }catch(e2){}
+  return [];
+}
+
+async function saveToLeaderboard(){
+  const lb = await loadLeaderboard();
+  const entry = {name:G.playerName, score:G.score, correct:G.totalCorrect, total:G.totalQuestions, time:Date.now()};
+  const existing = lb.findIndex(e=>e.name===G.playerName);
+  if(existing>=0){
+    if(G.score > lb[existing].score) lb[existing] = entry;
+  } else {
+    lb.push(entry);
+  }
+  lb.sort((a,b)=>b.score-a.score);
+  const top = lb.slice(0,20);
+  try{ await window.storage.set('binarybreach_lb', JSON.stringify(top), true); }catch(e){}
+  try{ localStorage.setItem('binarybreach_lb', JSON.stringify(top)); }catch(e2){}
+  return top;
+}
+
+async function refreshLeaderboard(){
+  const lb = await loadLeaderboard();
+  renderLB(lb, 'lbList');
+  renderLB(lb, 'lbListFinal');
+}
+
+function renderLB(lb, elId){
+  const el = document.getElementById(elId);
+  if(!el) return;
+  if(!lb || lb.length===0){
+    el.innerHTML='<li class="lb-empty">No scores yet — be the first!</li>';
+    return;
+  }
+  el.innerHTML = lb.slice(0,15).map((e,i)=>{
+    const meClass = e.name===G.playerName ? 'me' : '';
+    const medal = i===0?'🥇':i===1?'🥈':i===2?'🥉':'';
+    return `<li class="lb-entry"><span class="lb-rank">${medal||i+1}</span><span class="lb-name ${meClass}">${esc(e.name)}</span><span class="lb-score">${e.score.toLocaleString()}</span></li>`;
+  }).join('');
+}
+
+function esc(s){return s.replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+// Auto-refresh leaderboard every 20 seconds during game
+setInterval(()=>{
+  if(document.getElementById('screenGame').classList.contains('active')) refreshLeaderboard();
+}, 20000);
+
+// ============================================================
+// END GAME
+// ============================================================
+async function endGame(){
+  clearInterval(G.timerInterval);
+  const lb = await saveToLeaderboard();
+  showScreen('screenResults');
+  document.getElementById('finalScore').textContent = G.score.toLocaleString();
+  document.getElementById('rCorrect').textContent = `${G.totalCorrect}/${G.totalQuestions}`;
+  document.getElementById('rAccuracy').textContent = G.totalQuestions>0 ? Math.round((G.totalCorrect/G.totalQuestions)*100)+'%' : '0%';
+  document.getElementById('rBestStreak').textContent = G.bestStreak + '🔥';
+
+  const rank = lb.findIndex(e=>e.name===G.playerName)+1;
+  if(rank>0) document.getElementById('rankDisplay').innerHTML = `You ranked <strong>#${rank}</strong> on the leaderboard`;
+  else document.getElementById('rankDisplay').textContent = '';
+
+  renderLB(lb, 'lbListFinal');
+}
+
+function resetGame(){
+  showScreen('screenLogin');
+  aliasInput.value = G.playerName;
+  startBtn.disabled = false;
+}
+
+// Initial leaderboard load
+refreshLeaderboard();
+</script>
+</body>
+</html>
